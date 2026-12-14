@@ -1,10 +1,13 @@
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
-from comment_extractor.commentor import llm_comments_from_file
+from comment_extractor.commentor import (
+    llm_comments_from_folders,
+)
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Manage #LLM comments in Python files."
     )
@@ -14,25 +17,30 @@ def parse_args() -> argparse.Namespace:
         "get-comments", help="Extract #LLM comments from Python files in a folder"
     )
     get_comments_parser.add_argument(
-        "folder", type=Path, help="Folder to search recursively"
+        "folders",
+        nargs="*",
+        type=Path,
+        help="Folders to search recursively",
     )
 
     subparsers.add_parser("delete-comments", help="Delete #LLM comments")
-    return parser.parse_args()
+    return parser.parse_args(args)
 
 
-def main() -> None:
-    args = parse_args()
+def main(args: Sequence[str] | None = None) -> None:
+    args = parse_args(args)
     if args.command == "delete-comments":
         raise NotImplementedError
 
-    if not args.folder.is_dir():
-        raise SystemExit(f"Not a folder: {args.folder}")
+    folders = args.folders or [Path.cwd()]
+    for folder in folders:
+        if not folder.is_dir():
+            raise SystemExit(f"Not a folder: {folder}")
 
-    for file_path in sorted(args.folder.rglob("*.py")):
-        fl, line_numbers = llm_comments_from_file(file_path)
-        if line_numbers:
-            print(f"{fl}:{line_numbers}")
+    files_with_llm_comments = llm_comments_from_folders(Path.cwd(), folders)
+
+    for fl, line_numbers in files_with_llm_comments:
+        print(f"{fl}:{line_numbers}")
 
 
 if __name__ == "__main__":

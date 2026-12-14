@@ -7,6 +7,7 @@ import pytest
 from comment_extractor.commentor import (
     extract_llm_comments,
     llm_comments_from_file,
+    walk_files,
 )
 from tests import test_files
 
@@ -38,10 +39,32 @@ def test_folder(tmp_path: Path):
 
 def test_file(test_folder):
     fl = test_folder / "file_1.py"
-    line_numbers = llm_comments_from_file(fl)
-    assert line_numbers == (fl, [2, 5, 10])
+    line_numbers = list(llm_comments_from_file(fl))
+    assert line_numbers == [2, 6, 12]
 
 
 def test_all_llm_comments():
-    line_numbers = extract_llm_comments(StringIO(commented_text()))
+    line_numbers = list(extract_llm_comments(StringIO(commented_text())))
     assert line_numbers == [2, 5, 10]
+
+
+def test_llm_comments_are_case_insensitive():
+    line_numbers = list(
+        extract_llm_comments(StringIO("# llm handle this\n# Llm handle this\n"))
+    )
+    assert line_numbers == [1, 2]
+
+
+def test_walk_repo_root(tmp_path):
+
+    visible_file = tmp_path / "visible.py"
+    visible_file.touch()
+    (tmp_path / ".hidden" / "folder_inside_hidden").mkdir(exist_ok=True, parents=True)
+    hidden_file = tmp_path / ".hidden" / "hidden.py"
+    hidden_file.touch()
+    hidden_file_2 = tmp_path / ".hidden" / "folder_inside_hidden" / "non-hidden.py"
+    hidden_file_2.touch()
+
+    fls = list(walk_files([tmp_path]))
+
+    assert fls == [tmp_path / "visible.py"]
