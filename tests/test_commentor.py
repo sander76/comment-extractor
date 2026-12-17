@@ -5,8 +5,10 @@ from pathlib import Path
 import pytest
 
 from comment_extractor.commentor import (
+    extract_llm_comment_blocks,
     extract_llm_comments,
     llm_comments_from_file,
+    remove_llm_comment_blocks,
     walk_files,
 )
 from tests import test_files
@@ -37,15 +39,52 @@ def test_folder(tmp_path: Path):
     return target_folder
 
 
-def test_file(test_folder):
+def test_file_without_comments(test_folder):
     fl = test_folder / "file_1.py"
     line_numbers = list(llm_comments_from_file(fl))
-    assert line_numbers == [2, 6, 12]
+    assert line_numbers == []
 
 
 def test_all_llm_comments():
     line_numbers = list(extract_llm_comments(StringIO(commented_text())))
     assert line_numbers == [2, 5, 10]
+
+
+def test_extract_llm_comment_blocks():
+    source = """def go():
+    # LLM extract this
+    print("# LLM inside a string")
+
+# ordinary comment
+# LLM extract this block
+# and its continuation
+print("keep this")
+"""
+    assert extract_llm_comment_blocks(source) == [
+        "# LLM extract this",
+        "# LLM extract this block\n# and its continuation",
+    ]
+
+
+def test_remove_llm_comment_blocks_removes_only_tagged_comments():
+    source = (
+        'value = "# LLM inside a string"  # LLM remove this inline comment\n'
+        "# ordinary comment\n"
+        "# LLM remove this block\n"
+        "# including this line\n"
+        "print(value)\n"
+    )
+    cleaned = remove_llm_comment_blocks(source)
+
+    assert cleaned == (
+        'value = "# LLM inside a string"  \n# ordinary comment\nprint(value)\n'
+    )
+
+
+def test_remove_llm_comment_blocks_preserves_crlf_line_endings():
+    source = "# LLM remove this\r\nprint('keep')\r\n"
+
+    assert remove_llm_comment_blocks(source) == "print('keep')\r\n"
 
 
 def test_llm_comments_are_case_insensitive():
